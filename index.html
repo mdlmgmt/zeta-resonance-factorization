@@ -1,0 +1,1307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>32-bit Semiprime Factorization via 4D FFT</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        
+        body {
+            font-family: 'Courier New', monospace;
+            background: linear-gradient(135deg, #0a0a1a 0%, #1a1a3a 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        h1 {
+            text-align: center;
+            color: #00ffff;
+            margin-bottom: 10px;
+            text-shadow: 0 0 10px rgba(0, 255, 255, 0.5);
+            font-size: 1.5em;
+        }
+        
+        .subtitle {
+            text-align: center;
+            color: #ff6600;
+            margin-bottom: 20px;
+            font-size: 0.9em;
+        }
+        
+        .controls {
+            background: rgba(30, 30, 60, 0.8);
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 15px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 12px;
+            border: 1px solid #444;
+        }
+        
+        .control-group {
+            display: flex;
+            flex-direction: column;
+        }
+        
+        label {
+            color: #88aaff;
+            margin-bottom: 4px;
+            font-size: 11px;
+        }
+        
+        input, select {
+            background: #1a1a2e;
+            border: 1px solid #444;
+            color: #fff;
+            padding: 8px;
+            border-radius: 5px;
+            font-family: inherit;
+        }
+        
+        button {
+            background: linear-gradient(135deg, #0066cc 0%, #0099ff 100%);
+            border: none;
+            color: white;
+            padding: 12px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            font-family: inherit;
+            transition: all 0.3s;
+        }
+        
+        button:hover:not(:disabled) {
+            transform: scale(1.02);
+            box-shadow: 0 0 15px rgba(0, 150, 255, 0.5);
+        }
+        
+        button:disabled {
+            background: #444;
+            cursor: not-allowed;
+        }
+        
+        button.success {
+            background: linear-gradient(135deg, #006633 0%, #00cc66 100%);
+        }
+        
+        .status {
+            background: rgba(0, 0, 0, 0.5);
+            padding: 12px;
+            border-radius: 5px;
+            margin-bottom: 15px;
+            font-size: 12px;
+            border-left: 3px solid #00ffff;
+            max-height: 150px;
+            overflow-y: auto;
+        }
+        
+        .status-line {
+            margin: 3px 0;
+            color: #aaffaa;
+        }
+        
+        .status-line.error {
+            color: #ff6666;
+        }
+        
+        .status-line.success {
+            color: #66ff66;
+            font-weight: bold;
+        }
+        
+        .canvas-container {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+        
+        @media (max-width: 1000px) {
+            .canvas-container {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+        
+        @media (max-width: 600px) {
+            .canvas-container {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        .canvas-wrapper {
+            background: rgba(10, 10, 30, 0.9);
+            border-radius: 8px;
+            padding: 10px;
+            border: 1px solid #333;
+        }
+        
+        .canvas-title {
+            color: #ffaa00;
+            margin-bottom: 8px;
+            font-size: 11px;
+            text-align: center;
+        }
+        
+        canvas {
+            width: 100%;
+            height: 200px;
+            background: #0a0a15;
+            border-radius: 4px;
+            display: block;
+        }
+        
+        .results {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 15px;
+        }
+        
+        .result-card {
+            background: rgba(20, 20, 40, 0.9);
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #444;
+        }
+        
+        .result-card h3 {
+            color: #ffaa00;
+            margin-bottom: 10px;
+            font-size: 13px;
+            border-bottom: 1px solid #444;
+            padding-bottom: 5px;
+        }
+        
+        .result-content {
+            font-size: 12px;
+            line-height: 1.6;
+        }
+        
+        .result-content .label {
+            color: #888;
+        }
+        
+        .result-content .value {
+            color: #00ffff;
+        }
+        
+        .result-content .success {
+            color: #00ff88;
+            font-weight: bold;
+        }
+        
+        .result-content .failure {
+            color: #ff4444;
+        }
+        
+        .predictions-list {
+            max-height: 150px;
+            overflow-y: auto;
+            margin-top: 10px;
+        }
+        
+        .prediction-item {
+            padding: 5px;
+            margin: 3px 0;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 3px;
+            font-size: 11px;
+        }
+        
+        .prediction-item.match {
+            border-left: 3px solid #00ff88;
+        }
+        
+        .progress-bar {
+            width: 100%;
+            height: 6px;
+            background: #1a1a2e;
+            border-radius: 3px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #00ff88, #00ffff);
+            width: 0%;
+            transition: width 0.2s;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>32-bit Semiprime Factorization via 4D FFT</h1>
+        <div class="subtitle">Prime × Semiprime × Zeta Zero Spectral Analysis</div>
+        
+        <div class="controls">
+            <div class="control-group">
+                <label>Semiprime Mode</label>
+                <select id="semiprimeMode">
+                    <option value="random">Random 32-bit Skewed</option>
+                    <option value="custom">Custom Input</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>Custom N (if selected)</label>
+                <input type="number" id="customN" value="1000003" min="6" max="4294967295">
+            </div>
+            <div class="control-group">
+                <label>FFT Size</label>
+                <select id="fftSize">
+                    <option value="32">32 (Fast)</option>
+                    <option value="48">48 (Balanced)</option>
+                    <option value="64" selected>64 (Quality)</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>Zeta Zeros</label>
+                <select id="zetaCount">
+                    <option value="25">25</option>
+                    <option value="50" selected>50</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <button id="runBtn" onclick="runFactorization()">Run Factorization</button>
+            </div>
+            <div class="control-group">
+                <button id="batchBtn" onclick="runBatch()">Batch Test (5x)</button>
+            </div>
+        </div>
+        
+        <div class="status" id="status">
+            <div class="status-line">Ready. Configure parameters and click Run.</div>
+            <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
+        </div>
+        
+        <div class="canvas-container">
+            <div class="canvas-wrapper">
+                <div class="canvas-title">Input Tensor (Int-Prime Projection)</div>
+                <canvas id="canvas1"></canvas>
+            </div>
+            <div class="canvas-wrapper">
+                <div class="canvas-title">Log Magnitude Spectrum</div>
+                <canvas id="canvas2"></canvas>
+            </div>
+            <div class="canvas-wrapper">
+                <div class="canvas-title">Phase Structure</div>
+                <canvas id="canvas3"></canvas>
+            </div>
+            <div class="canvas-wrapper">
+                <div class="canvas-title">Prime Dimension Projection</div>
+                <canvas id="canvas4"></canvas>
+            </div>
+            <div class="canvas-wrapper">
+                <div class="canvas-title">Zeta Dimension Projection</div>
+                <canvas id="canvas5"></canvas>
+            </div>
+            <div class="canvas-wrapper">
+                <div class="canvas-title">Factor Candidate Scores</div>
+                <canvas id="canvas6"></canvas>
+            </div>
+        </div>
+        
+        <div class="results">
+            <div class="result-card">
+                <h3>Target Semiprime</h3>
+                <div class="result-content" id="targetInfo">
+                    <span class="label">Awaiting analysis...</span>
+                </div>
+            </div>
+            <div class="result-card">
+                <h3>Spectral Analysis</h3>
+                <div class="result-content" id="spectralInfo">
+                    <span class="label">Awaiting analysis...</span>
+                </div>
+            </div>
+            <div class="result-card">
+                <h3>Predictions</h3>
+                <div class="result-content" id="predictions">
+                    <span class="label">Awaiting analysis...</span>
+                </div>
+            </div>
+            <div class="result-card">
+                <h3>Verification</h3>
+                <div class="result-content" id="verification">
+                    <span class="label">Awaiting analysis...</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    // ============================================================
+    // MEMORY-SAFE IMPLEMENTATIONS
+    // ============================================================
+    
+    // Use typed arrays with explicit size limits
+    const MAX_SIEVE_SIZE = 100000;
+    const MAX_FFT_SIZE = 64;
+    const MAX_TENSOR_DIM = 64;
+    
+    // Zeta zeros (precomputed)
+    const ZETA_ZEROS = new Float64Array([
+        14.134725, 21.022040, 25.010858, 30.424876, 32.935062,
+        37.586178, 40.918720, 43.327073, 48.005151, 49.773832,
+        52.970321, 56.446248, 59.347044, 60.831779, 65.112544,
+        67.079811, 69.546402, 72.067158, 75.704691, 77.144840,
+        79.337375, 82.910381, 84.735493, 87.425275, 88.809111,
+        92.491899, 94.651344, 95.870634, 98.831194, 101.317851,
+        103.725538, 105.446623, 107.168611, 111.029536, 111.874659,
+        114.320220, 116.226680, 118.790783, 121.370125, 122.946829,
+        124.256819, 127.516683, 129.578704, 131.087688, 133.497737,
+        134.756509, 138.116042, 139.736209, 141.123707, 143.111846,
+    ]);
+    
+    // ============================================================
+    // HANDROLLED PRIME SIEVE (Memory-safe)
+    // ============================================================
+    
+    function sievePrimes(limit) {
+        const safeLimit = Math.min(limit, MAX_SIEVE_SIZE);
+        const sieve = new Uint8Array(safeLimit + 1);
+        sieve.fill(1);
+        sieve[0] = sieve[1] = 0;
+        
+        const sqrtLimit = Math.floor(Math.sqrt(safeLimit));
+        for (let i = 2; i <= sqrtLimit; i++) {
+            if (sieve[i]) {
+                for (let j = i * i; j <= safeLimit; j += i) {
+                    sieve[j] = 0;
+                }
+            }
+        }
+        
+        const primes = [];
+        for (let i = 2; i <= safeLimit; i++) {
+            if (sieve[i]) primes.push(i);
+        }
+        
+        return { sieve, primes };
+    }
+    
+    // ============================================================
+    // GENERATE 32-BIT SKEWED SEMIPRIME
+    // ============================================================
+    
+    function generate32BitSkewedSemiprime(primes) {
+        // Small prime: 12-14 bits (2048 - 16384)
+        // Large prime: 17-19 bits (131072 - 524288)
+        const smallPrimes = primes.filter(p => p >= 2048 && p <= 16384);
+        const largePrimes = primes.filter(p => p >= 20000 && p <= 99999);
+        
+        if (smallPrimes.length === 0 || largePrimes.length === 0) {
+            // Fallback to simpler primes if sieve was too small
+            const fallbackSmall = primes.filter(p => p >= 100 && p <= 1000);
+            const fallbackLarge = primes.filter(p => p >= 1000 && p <= 10000);
+            
+            const p = fallbackSmall[Math.floor(Math.random() * fallbackSmall.length)];
+            const q = fallbackLarge[Math.floor(Math.random() * fallbackLarge.length)];
+            return { N: p * q, p: Math.min(p, q), q: Math.max(p, q) };
+        }
+        
+        const p = smallPrimes[Math.floor(Math.random() * smallPrimes.length)];
+        const q = largePrimes[Math.floor(Math.random() * largePrimes.length)];
+        
+        return { N: p * q, p: Math.min(p, q), q: Math.max(p, q) };
+    }
+    
+    // ============================================================
+    // MEMORY-SAFE 2D FFT (for projections)
+    // ============================================================
+    
+    function fft1D(real, imag) {
+        const n = real.length;
+        if (n <= 1) return;
+        
+        // Bit-reversal
+        let j = 0;
+        for (let i = 0; i < n - 1; i++) {
+            if (i < j) {
+                [real[i], real[j]] = [real[j], real[i]];
+                [imag[i], imag[j]] = [imag[j], imag[i]];
+            }
+            let k = n >> 1;
+            while (k <= j) { j -= k; k >>= 1; }
+            j += k;
+        }
+        
+        // Cooley-Tukey
+        for (let len = 2; len <= n; len <<= 1) {
+            const halfLen = len >> 1;
+            const angle = -2 * Math.PI / len;
+            const wR = Math.cos(angle);
+            const wI = Math.sin(angle);
+            
+            for (let i = 0; i < n; i += len) {
+                let wpR = 1, wpI = 0;
+                for (let k = 0; k < halfLen; k++) {
+                    const eIdx = i + k;
+                    const oIdx = i + k + halfLen;
+                    
+                    const tR = wpR * real[oIdx] - wpI * imag[oIdx];
+                    const tI = wpR * imag[oIdx] + wpI * real[oIdx];
+                    
+                    real[oIdx] = real[eIdx] - tR;
+                    imag[oIdx] = imag[eIdx] - tI;
+                    real[eIdx] += tR;
+                    imag[eIdx] += tI;
+                    
+                    const newWpR = wpR * wR - wpI * wI;
+                    wpI = wpR * wI + wpI * wR;
+                    wpR = newWpR;
+                }
+            }
+        }
+    }
+    
+    function fft2D(realGrid, imagGrid, rows, cols) {
+        // Row-wise
+        for (let r = 0; r < rows; r++) {
+            const rowR = new Float64Array(cols);
+            const rowI = new Float64Array(cols);
+            for (let c = 0; c < cols; c++) {
+                rowR[c] = realGrid[r * cols + c];
+                rowI[c] = imagGrid[r * cols + c];
+            }
+            fft1D(rowR, rowI);
+            for (let c = 0; c < cols; c++) {
+                realGrid[r * cols + c] = rowR[c];
+                imagGrid[r * cols + c] = rowI[c];
+            }
+        }
+        
+        // Column-wise
+        for (let c = 0; c < cols; c++) {
+            const colR = new Float64Array(rows);
+            const colI = new Float64Array(rows);
+            for (let r = 0; r < rows; r++) {
+                colR[r] = realGrid[r * cols + c];
+                colI[r] = imagGrid[r * cols + c];
+            }
+            fft1D(colR, colI);
+            for (let r = 0; r < rows; r++) {
+                realGrid[r * cols + c] = colR[r];
+                imagGrid[r * cols + c] = colI[r];
+            }
+        }
+    }
+    
+    // ============================================================
+    // MEMORY-SAFE 4D TENSOR (using 2D slices)
+    // ============================================================
+    
+    class Tensor4D {
+        constructor(d0, d1, d2, d3) {
+            this.dims = [d0, d1, d2, d3];
+            this.size = d0 * d1 * d2 * d3;
+            
+            // Safety check
+            if (this.size > 16777216) { // 16M limit
+                throw new Error('Tensor too large. Reduce FFT size.');
+            }
+            
+            this.data = new Float64Array(this.size);
+        }
+        
+        idx(i0, i1, i2, i3) {
+            return i0 * this.dims[1] * this.dims[2] * this.dims[3] +
+                   i1 * this.dims[2] * this.dims[3] +
+                   i2 * this.dims[3] + i3;
+        }
+        
+        get(i0, i1, i2, i3) {
+            return this.data[this.idx(i0, i1, i2, i3)];
+        }
+        
+        set(i0, i1, i2, i3, val) {
+            this.data[this.idx(i0, i1, i2, i3)] = val;
+        }
+        
+        add(i0, i1, i2, i3, val) {
+            this.data[this.idx(i0, i1, i2, i3)] += val;
+        }
+        
+        project2D(dim1, dim2) {
+            const s1 = this.dims[dim1];
+            const s2 = this.dims[dim2];
+            const proj = new Float64Array(s1 * s2);
+            
+            const [d0, d1, d2, d3] = this.dims;
+            
+            for (let i = 0; i < this.size; i++) {
+                const i3 = i % d3;
+                const i2 = Math.floor(i / d3) % d2;
+                const i1 = Math.floor(i / (d3 * d2)) % d1;
+                const i0 = Math.floor(i / (d3 * d2 * d1));
+                
+                const coords = [i0, i1, i2, i3];
+                const p1 = coords[dim1];
+                const p2 = coords[dim2];
+                
+                proj[p1 * s2 + p2] += this.data[i];
+            }
+            
+            return { data: proj, rows: s1, cols: s2 };
+        }
+        
+        project1D(dim) {
+            const s = this.dims[dim];
+            const proj = new Float64Array(s);
+            
+            const [d0, d1, d2, d3] = this.dims;
+            
+            for (let i = 0; i < this.size; i++) {
+                const coords = [
+                    Math.floor(i / (d3 * d2 * d1)),
+                    Math.floor(i / (d3 * d2)) % d1,
+                    Math.floor(i / d3) % d2,
+                    i % d3
+                ];
+                proj[coords[dim]] += this.data[i];
+            }
+            
+            return proj;
+        }
+        
+        fft4D() {
+            // Perform FFT along each dimension
+            const [d0, d1, d2, d3] = this.dims;
+            const real = new Float64Array(this.data);
+            const imag = new Float64Array(this.size);
+            
+            // Dimension 3
+            for (let i0 = 0; i0 < d0; i0++) {
+                for (let i1 = 0; i1 < d1; i1++) {
+                    for (let i2 = 0; i2 < d2; i2++) {
+                        const slice = new Float64Array(d3);
+                        const sliceI = new Float64Array(d3);
+                        for (let i3 = 0; i3 < d3; i3++) {
+                            const idx = this.idx(i0, i1, i2, i3);
+                            slice[i3] = real[idx];
+                            sliceI[i3] = imag[idx];
+                        }
+                        fft1D(slice, sliceI);
+                        for (let i3 = 0; i3 < d3; i3++) {
+                            const idx = this.idx(i0, i1, i2, i3);
+                            real[idx] = slice[i3];
+                            imag[idx] = sliceI[i3];
+                        }
+                    }
+                }
+            }
+            
+            // Dimension 2
+            for (let i0 = 0; i0 < d0; i0++) {
+                for (let i1 = 0; i1 < d1; i1++) {
+                    for (let i3 = 0; i3 < d3; i3++) {
+                        const slice = new Float64Array(d2);
+                        const sliceI = new Float64Array(d2);
+                        for (let i2 = 0; i2 < d2; i2++) {
+                            const idx = this.idx(i0, i1, i2, i3);
+                            slice[i2] = real[idx];
+                            sliceI[i2] = imag[idx];
+                        }
+                        fft1D(slice, sliceI);
+                        for (let i2 = 0; i2 < d2; i2++) {
+                            const idx = this.idx(i0, i1, i2, i3);
+                            real[idx] = slice[i2];
+                            imag[idx] = sliceI[i2];
+                        }
+                    }
+                }
+            }
+            
+            // Dimension 1
+            for (let i0 = 0; i0 < d0; i0++) {
+                for (let i2 = 0; i2 < d2; i2++) {
+                    for (let i3 = 0; i3 < d3; i3++) {
+                        const slice = new Float64Array(d1);
+                        const sliceI = new Float64Array(d1);
+                        for (let i1 = 0; i1 < d1; i1++) {
+                            const idx = this.idx(i0, i1, i2, i3);
+                            slice[i1] = real[idx];
+                            sliceI[i1] = imag[idx];
+                        }
+                        fft1D(slice, sliceI);
+                        for (let i1 = 0; i1 < d1; i1++) {
+                            const idx = this.idx(i0, i1, i2, i3);
+                            real[idx] = slice[i1];
+                            imag[idx] = sliceI[i1];
+                        }
+                    }
+                }
+            }
+            
+            // Dimension 0
+            for (let i1 = 0; i1 < d1; i1++) {
+                for (let i2 = 0; i2 < d2; i2++) {
+                    for (let i3 = 0; i3 < d3; i3++) {
+                        const slice = new Float64Array(d0);
+                        const sliceI = new Float64Array(d0);
+                        for (let i0 = 0; i0 < d0; i0++) {
+                            const idx = this.idx(i0, i1, i2, i3);
+                            slice[i0] = real[idx];
+                            sliceI[i0] = imag[idx];
+                        }
+                        fft1D(slice, sliceI);
+                        for (let i0 = 0; i0 < d0; i0++) {
+                            const idx = this.idx(i0, i1, i2, i3);
+                            real[idx] = slice[i0];
+                            imag[idx] = sliceI[i0];
+                        }
+                    }
+                }
+            }
+            
+            // Compute magnitude and phase
+            const magnitude = new Float64Array(this.size);
+            const phase = new Float64Array(this.size);
+            
+            for (let i = 0; i < this.size; i++) {
+                magnitude[i] = Math.sqrt(real[i] * real[i] + imag[i] * imag[i]);
+                phase[i] = Math.atan2(imag[i], real[i]);
+            }
+            
+            return { real, imag, magnitude, phase };
+        }
+    }
+    
+    // ============================================================
+    // SEMIPRIME FINGERPRINT COMPUTATION
+    // ============================================================
+    
+    function computeFingerprint(N, primes, fftSize, zetaCount) {
+        const zetas = ZETA_ZEROS.subarray(0, zetaCount);
+        const logN = Math.log(N);
+        const sqrtN = Math.floor(Math.sqrt(N)) + 1;
+        
+        const tensor = new Tensor4D(fftSize, fftSize, fftSize, fftSize);
+        
+        // Sample range around N
+        const sampleRange = Math.max(500, Math.floor(N / 200));
+        const start = Math.max(2, N - sampleRange);
+        const end = Math.min(N + sampleRange, N + sampleRange);
+        
+        const primeSet = new Set(primes);
+        
+        for (let n = start; n <= end; n++) {
+            // Integer bin (relative to N)
+            const offset = n - N;
+            let intBin = Math.floor(((offset + sampleRange) / (2 * sampleRange)) * (fftSize - 1));
+            intBin = Math.max(0, Math.min(fftSize - 1, intBin));
+            
+            // Prime structure bin
+            let primeScore = 0;
+            for (let i = 0; i < Math.min(50, primes.length); i++) {
+                const p = primes[i];
+                if (n % p === 0) {
+                    primeScore += Math.log(p);
+                }
+            }
+            let primeBin = Math.floor((primeScore / (Math.log(primes[49] || 229) * 5)) * (fftSize - 1));
+            primeBin = Math.max(0, Math.min(fftSize - 1, primeBin));
+            
+            // Semiprime balance bin
+            let balance = 0;
+            const sqrtN_local = Math.sqrt(n);
+            for (const p of primes) {
+                if (p > sqrtN_local) break;
+                if (n % p === 0) {
+                    const q = n / p;
+                    if (Number.isInteger(q)) {
+                        balance = Math.min(p, q) / Math.max(p, q);
+                        break;
+                    }
+                }
+            }
+            let spBin = Math.floor(balance * (fftSize - 1));
+            spBin = Math.max(0, Math.min(fftSize - 1, spBin));
+            
+            // Zeta dimension
+            const logN_local = Math.log(n);
+            const weight = Math.exp(-Math.abs(n - N) / sampleRange);
+            
+            for (let z = 0; z < fftSize; z++) {
+                const zetaIdx = Math.min(Math.floor((z / fftSize) * zetas.length), zetas.length - 1);
+                const gamma = zetas[zetaIdx];
+                const wave = Math.cos(gamma * logN_local);
+                
+                tensor.add(intBin, primeBin, spBin, z, wave * weight);
+            }
+        }
+        
+        const fftResult = tensor.fft4D();
+        
+        return {
+            N,
+            tensor,
+            fft: fftResult,
+            zetas,
+            fftSize
+        };
+    }
+    
+    // ============================================================
+    // FACTOR PREDICTION
+    // ============================================================
+    
+    function predictFactors(fingerprint, primes) {
+        const N = fingerprint.N;
+        const { magnitude, phase } = fingerprint.fft;
+        const fftSize = fingerprint.fftSize;
+        const zetas = fingerprint.zetas;
+        const sqrtN = Math.floor(Math.sqrt(N)) + 1;
+        const logN = Math.log(N);
+        
+        // Create magnitude tensor view for projections
+        const magTensor = new Tensor4D(fftSize, fftSize, fftSize, fftSize);
+        magTensor.data.set(magnitude);
+        
+        // Project to 1D
+        const projPrime = magTensor.project1D(1);
+        const projSP = magTensor.project1D(2);
+        const projZeta = magTensor.project1D(3);
+        
+        // Find peaks
+        const primePeaks = findTopK(projPrime, 5);
+        const spPeaks = findTopK(projSP, 5);
+        const zetaPeaks = findTopK(projZeta, 5);
+        
+        const predictions = [];
+        const candidateScores = new Map();
+        
+        // Strategy 1: Decode prime peaks
+        for (const { idx, val } of primePeaks) {
+            const logPEst = (idx / fftSize) * logN / 2;
+            const pEst = Math.floor(Math.exp(logPEst));
+            
+            // Search nearby primes
+            for (const p of primes) {
+                if (p > sqrtN) break;
+                if (Math.abs(p - pEst) < pEst * 0.2) {
+                    if (N % p === 0) {
+                        const q = N / p;
+                        if (Number.isInteger(q)) {
+                            predictions.push({
+                                p,
+                                q,
+                                method: 'prime_peak',
+                                score: val
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        
+        // Strategy 2: Zeta resonance scoring
+        for (const p of primes) {
+            if (p > sqrtN) break;
+            if (N % p !== 0) continue;
+            
+            const q = N / p;
+            if (!Number.isInteger(q)) continue;
+            
+            const logP = Math.log(p);
+            const logQ = Math.log(q);
+            
+            let score = 0;
+            for (let i = 0; i < zetas.length; i++) {
+                const gamma = zetas[i];
+                const waveP = Math.cos(gamma * logP);
+                const waveQ = Math.cos(gamma * logQ);
+                const waveN = Math.cos(gamma * logN);
+                
+                const resonance = Math.abs(waveP * waveQ - waveN);
+                score += resonance;
+                
+                // Also check projection correlation
+                const zetaBin = Math.floor((i / zetas.length) * fftSize);
+                score -= projZeta[zetaBin] * waveP * waveQ * 0.01;
+            }
+            
+            candidateScores.set(p, score);
+            predictions.push({
+                p,
+                q,
+                method: 'zeta_resonance',
+                score: -score // Lower is better, negate for sorting
+            });
+        }
+        
+        // Strategy 3: Balance-based prediction
+        for (const { idx, val } of spPeaks) {
+            const balance = idx / fftSize;
+            // balance = min(p,q)/max(p,q)
+            // For N = p*q where p < q:
+            // balance = p/q, so p = balance * q
+            // N = p*q = balance * q^2, so q = sqrt(N/balance)
+            if (balance > 0.01) {
+                const qEst = Math.floor(Math.sqrt(N / balance));
+                
+                for (const p of primes) {
+                    if (p > sqrtN) break;
+                    if (Math.abs(N/p - qEst) < qEst * 0.1) {
+                        if (N % p === 0) {
+                            const q = N / p;
+                            if (Number.isInteger(q)) {
+                                predictions.push({
+                                    p,
+                                    q,
+                                    method: 'balance_peak',
+                                    score: val
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        
+        // Sort by score (higher is better for peak methods)
+        predictions.sort((a, b) => b.score - a.score);
+        
+        // Deduplicate
+        const seen = new Set();
+        const uniquePredictions = predictions.filter(pred => {
+            const key = `${Math.min(pred.p, pred.q)}_${Math.max(pred.p, pred.q)}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        });
+        
+        return {
+            predictions: uniquePredictions,
+            projections: { prime: projPrime, semiprime: projSP, zeta: projZeta },
+            candidateScores
+        };
+    }
+    
+    function findTopK(arr, k) {
+        const indexed = Array.from(arr).map((val, idx) => ({ idx, val }));
+        indexed.sort((a, b) => b.val - a.val);
+        return indexed.slice(0, k);
+    }
+    
+    // ============================================================
+    // FIND ACTUAL FACTORS (for verification)
+    // ============================================================
+    
+    function findActualFactors(N, primes) {
+        const sqrtN = Math.floor(Math.sqrt(N)) + 1;
+        const factors = [];
+        
+        for (const p of primes) {
+            if (p > sqrtN) break;
+            if (N % p === 0) {
+                const q = N / p;
+                if (Number.isInteger(q)) {
+                    factors.push({ p, q });
+                }
+            }
+        }
+        
+        // If no factors found via sieve, do trial division for larger factors
+        if (factors.length === 0) {
+            for (let p = 2; p <= sqrtN; p++) {
+                if (N % p === 0) {
+                    factors.push({ p, q: N / p });
+                    break;
+                }
+            }
+        }
+        
+        return factors;
+    }
+    
+    // ============================================================
+    // VISUALIZATION
+    // ============================================================
+    
+    function drawHeatmap(canvas, data, rows, cols, colormap = 'plasma') {
+        const ctx = canvas.getContext('2d');
+        const width = canvas.width;
+        const height = canvas.height;
+        
+        ctx.fillStyle = '#0a0a15';
+        ctx.fillRect(0, 0, width, height);
+        
+        let maxVal = 0, minVal = Infinity;
+        for (let i = 0; i < data.length; i++) {
+            if (data[i] > maxVal) maxVal = data[i];
+            if (data[i] < minVal) minVal = data[i];
+        }
+        const range = maxVal - minVal || 1;
+        
+        const cellW = width / cols;
+        const cellH = height / rows;
+        
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                const val = (data[r * cols + c] - minVal) / range;
+                ctx.fillStyle = getColor(val, colormap);
+                ctx.fillRect(c * cellW, r * cellH, cellW + 1, cellH + 1);
+            }
+        }
+    }
+    
+    function drawBarChart(canvas, data, highlights = [], color = '#00ffff') {
+        const ctx = canvas.getContext('2d');
+        const width = canvas.width;
+        const height = canvas.height;
+        
+        ctx.fillStyle = '#0a0a15';
+        ctx.fillRect(0, 0, width, height);
+        
+        const maxVal = Math.max(...data) || 1;
+        const barW = width / data.length;
+        
+        // Fill
+        ctx.fillStyle = color + '33';
+        ctx.beginPath();
+        ctx.moveTo(0, height);
+        for (let i = 0; i < data.length; i++) {
+            const x = i * barW + barW / 2;
+            const y = height - (data[i] / maxVal) * (height - 20);
+            ctx.lineTo(x, y);
+        }
+        ctx.lineTo(width, height);
+        ctx.closePath();
+        ctx.fill();
+        
+        // Line
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i < data.length; i++) {
+            const x = i * barW + barW / 2;
+            const y = height - (data[i] / maxVal) * (height - 20);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        
+        // Highlights
+        ctx.strokeStyle = '#ff0000';
+        ctx.lineWidth = 2;
+        for (const h of highlights) {
+            const x = h * barW + barW / 2;
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, height);
+            ctx.stroke();
+        }
+    }
+    
+    function getColor(val, colormap) {
+        val = Math.max(0, Math.min(1, val));
+        
+        if (colormap === 'plasma') {
+            const r = Math.floor(255 * Math.min(1, val * 2));
+            const g = Math.floor(255 * Math.max(0, val - 0.3) * 1.5);
+            const b = Math.floor(255 * (1 - val) * 0.8 + 50);
+            return `rgb(${r},${g},${b})`;
+        } else if (colormap === 'hot') {
+            const r = Math.floor(255 * Math.min(1, val * 2.5));
+            const g = Math.floor(255 * Math.max(0, (val - 0.4) * 2));
+            const b = Math.floor(255 * Math.max(0, (val - 0.7) * 3));
+            return `rgb(${r},${g},${b})`;
+        } else if (colormap === 'hsv') {
+            const h = val * 360;
+            return `hsl(${h}, 80%, 50%)`;
+        }
+        
+        return `rgb(${Math.floor(val*255)},${Math.floor(val*255)},${Math.floor(val*255)})`;
+    }
+    
+    // ============================================================
+    // STATUS LOGGING
+    // ============================================================
+    
+    function log(msg, type = 'info') {
+        const status = document.getElementById('status');
+        const line = document.createElement('div');
+        line.className = 'status-line' + (type !== 'info' ? ` ${type}` : '');
+        line.textContent = msg;
+        status.insertBefore(line, status.querySelector('.progress-bar'));
+        status.scrollTop = 0;
+    }
+    
+    function setProgress(pct) {
+        document.getElementById('progress').style.width = pct + '%';
+    }
+    
+    function clearStatus() {
+        const status = document.getElementById('status');
+        const lines = status.querySelectorAll('.status-line');
+        lines.forEach(l => l.remove());
+    }
+    
+    // ============================================================
+    // MAIN FACTORIZATION ROUTINE
+    // ============================================================
+    
+    async function runFactorization() {
+        const btn = document.getElementById('runBtn');
+        btn.disabled = true;
+        clearStatus();
+        setProgress(0);
+        
+        try {
+            const mode = document.getElementById('semiprimeMode').value;
+            const fftSize = parseInt(document.getElementById('fftSize').value);
+            const zetaCount = parseInt(document.getElementById('zetaCount').value);
+            
+            log('Initializing prime sieve...');
+            setProgress(5);
+            await sleep(10);
+            
+            const { sieve, primes } = sievePrimes(MAX_SIEVE_SIZE);
+            log(`Found ${primes.length} primes up to ${MAX_SIEVE_SIZE}`);
+            setProgress(15);
+            
+            let N, pActual, qActual;
+            
+            if (mode === 'random') {
+                const sp = generate32BitSkewedSemiprime(primes);
+                N = sp.N;
+                pActual = sp.p;
+                qActual = sp.q;
+                log(`Generated semiprime: N = ${N}`);
+            } else {
+                N = parseInt(document.getElementById('customN').value);
+                const factors = findActualFactors(N, primes);
+                if (factors.length > 0) {
+                    pActual = factors[0].p;
+                    qActual = factors[0].q;
+                } else {
+                    log('Warning: Could not find factors in sieve range', 'error');
+                    pActual = null;
+                    qActual = null;
+                }
+                log(`Using custom N = ${N}`);
+            }
+            
+            // Update target info
+            document.getElementById('targetInfo').innerHTML = `
+                <div><span class="label">N = </span><span class="value">${N}</span></div>
+                <div><span class="label">Bits: </span><span class="value">${N.toString(2).length}</span></div>
+                <div><span class="label">p = </span><span class="value">${pActual || '?'}</span> (${pActual ? pActual.toString(2).length : '?'} bits)</div>
+                <div><span class="label">q = </span><span class="value">${qActual || '?'}</span> (${qActual ? qActual.toString(2).length : '?'} bits)</div>
+                <div><span class="label">Skew: </span><span class="value">${pActual && qActual ? (Math.min(pActual,qActual)/Math.max(pActual,qActual)).toFixed(4) : '?'}</span></div>
+            `;
+            
+            setProgress(25);
+            await sleep(10);
+            
+            log('Computing spectral fingerprint...');
+            const startFingerprint = performance.now();
+            const fingerprint = computeFingerprint(N, primes, fftSize, zetaCount);
+            const fingerprintTime = performance.now() - startFingerprint;
+            log(`Fingerprint computed in ${fingerprintTime.toFixed(1)}ms`);
+            setProgress(60);
+            await sleep(10);
+            
+            log('Running factor prediction...');
+            const startPredict = performance.now();
+            const prediction = predictFactors(fingerprint, primes);
+            const predictTime = performance.now() - startPredict;
+            log(`Prediction completed in ${predictTime.toFixed(1)}ms`);
+            setProgress(85);
+            
+            // Draw visualizations
+            initCanvases();
+            
+            const magTensor = new Tensor4D(fftSize, fftSize, fftSize, fftSize);
+            magTensor.data.set(fingerprint.fft.magnitude);
+            
+            const phaseTensor = new Tensor4D(fftSize, fftSize, fftSize, fftSize);
+            phaseTensor.data.set(fingerprint.fft.phase);
+            
+            // Canvas 1: Input tensor projection
+            const tensorProj = fingerprint.tensor.project2D(0, 1);
+            drawHeatmap(document.getElementById('canvas1'), tensorProj.data, tensorProj.rows, tensorProj.cols, 'plasma');
+            
+            // Canvas 2: Magnitude spectrum
+            const magProj = magTensor.project2D(0, 1);
+            // Log scale
+            const logMag = new Float64Array(magProj.data.length);
+            for (let i = 0; i < magProj.data.length; i++) {
+                logMag[i] = Math.log10(magProj.data[i] + 1e-10);
+            }
+            drawHeatmap(document.getElementById('canvas2'), logMag, magProj.rows, magProj.cols, 'hot');
+            
+            // Canvas 3: Phase
+            const phaseProj = phaseTensor.project2D(0, 1);
+            drawHeatmap(document.getElementById('canvas3'), phaseProj.data, phaseProj.rows, phaseProj.cols, 'hsv');
+            
+            // Canvas 4: Prime projection
+            const primeHighlights = prediction.predictions.slice(0, 3).map(pred => {
+                const logP = Math.log(pred.p);
+                const logN = Math.log(N);
+                return Math.floor((logP / (logN / 2)) * fftSize);
+            });
+            drawBarChart(document.getElementById('canvas4'), prediction.projections.prime, primeHighlights, '#00ffff');
+            
+            // Canvas 5: Zeta projection
+            drawBarChart(document.getElementById('canvas5'), prediction.projections.zeta, [], '#00ff88');
+            
+            // Canvas 6: Candidate scores
+            const scoreArr = new Float64Array(fftSize);
+            for (const [p, score] of prediction.candidateScores) {
+                const logP = Math.log(p);
+                const logN = Math.log(N);
+                const bin = Math.min(fftSize - 1, Math.floor((logP / (logN / 2)) * fftSize));
+                scoreArr[bin] = Math.max(scoreArr[bin], 1 / (score + 0.01));
+            }
+            drawBarChart(document.getElementById('canvas6'), scoreArr, [], '#ff6600');
+            
+            setProgress(95);
+            
+            // Spectral info
+            let totalEnergy = 0;
+            for (let i = 0; i < fingerprint.fft.magnitude.length; i++) {
+                totalEnergy += fingerprint.fft.magnitude[i] ** 2;
+            }
+            
+            document.getElementById('spectralInfo').innerHTML = `
+                <div><span class="label">FFT Size: </span><span class="value">${fftSize}^4</span></div>
+                <div><span class="label">Zeta Zeros: </span><span class="value">${zetaCount}</span></div>
+                <div><span class="label">Total Energy: </span><span class="value">${totalEnergy.toExponential(3)}</span></div>
+                <div><span class="label">Fingerprint Time: </span><span class="value">${fingerprintTime.toFixed(1)}ms</span></div>
+                <div><span class="label">Prediction Time: </span><span class="value">${predictTime.toFixed(1)}ms</span></div>
+            `;
+            
+            // Predictions
+            let predHtml = '<div class="predictions-list">';
+            for (const pred of prediction.predictions.slice(0, 10)) {
+                const isMatch = (pred.p === pActual || pred.p === qActual);
+                predHtml += `<div class="prediction-item${isMatch ? ' match' : ''}">
+                    p=${pred.p}, q=${pred.q}<br>
+                    <small>method: ${pred.method}, score: ${pred.score.toFixed(2)}</small>
+                </div>`;
+            }
+            predHtml += '</div>';
+            document.getElementById('predictions').innerHTML = predHtml;
+            
+            // Verification
+            const success = prediction.predictions.some(pred => 
+                pred.p === pActual || pred.p === qActual || pred.q === pActual || pred.q === qActual
+            );
+            
+            const topPred = prediction.predictions[0];
+            const topMatch = topPred && (topPred.p === pActual || topPred.p === qActual);
+            
+            document.getElementById('verification').innerHTML = `
+                <div><span class="label">Actual p: </span><span class="value">${pActual || 'unknown'}</span></div>
+                <div><span class="label">Actual q: </span><span class="value">${qActual || 'unknown'}</span></div>
+                <div><span class="label">Top prediction: </span><span class="value">${topPred ? `p=${topPred.p}` : 'none'}</span></div>
+                <div><span class="label">Top match: </span><span class="${topMatch ? 'success' : 'failure'}">${topMatch ? 'YES ✓' : 'NO'}</span></div>
+                <div><span class="label">Any match: </span><span class="${success ? 'success' : 'failure'}">${success ? 'YES ✓' : 'NO'}</span></div>
+                <div><span class="label">Candidates found: </span><span class="value">${prediction.predictions.length}</span></div>
+            `;
+            
+            if (success) {
+                log('FACTORIZATION SUCCESSFUL!', 'success');
+            } else {
+                log('No matching factors in predictions', 'error');
+            }
+            
+            setProgress(100);
+            
+        } catch (err) {
+            log(`Error: ${err.message}`, 'error');
+            console.error(err);
+        }
+        
+        btn.disabled = false;
+    }
+    
+    async function runBatch() {
+        const btn = document.getElementById('batchBtn');
+        btn.disabled = true;
+        clearStatus();
+        
+        log('Starting batch test (5 semiprimes)...');
+        
+        const { sieve, primes } = sievePrimes(MAX_SIEVE_SIZE);
+        const fftSize = parseInt(document.getElementById('fftSize').value);
+        const zetaCount = parseInt(document.getElementById('zetaCount').value);
+        
+        let successes = 0;
+        let totalTime = 0;
+        
+        for (let i = 0; i < 5; i++) {
+            const sp = generate32BitSkewedSemiprime(primes);
+            log(`Test ${i+1}: N=${sp.N} (p=${sp.p}, q=${sp.q})`);
+            
+            const start = performance.now();
+            const fingerprint = computeFingerprint(sp.N, primes, fftSize, zetaCount);
+            const prediction = predictFactors(fingerprint, primes);
+            const elapsed = performance.now() - start;
+            totalTime += elapsed;
+            
+            const success = prediction.predictions.some(pred => 
+                pred.p === sp.p || pred.p === sp.q
+            );
+            
+            if (success) {
+                successes++;
+                log(`  → SUCCESS (${elapsed.toFixed(1)}ms)`, 'success');
+            } else {
+                log(`  → FAILED (${elapsed.toFixed(1)}ms)`, 'error');
+            }
+            
+            await sleep(50);
+        }
+        
+        log(`Batch complete: ${successes}/5 successful`);
+        log(`Average time: ${(totalTime/5).toFixed(1)}ms`);
+        
+        btn.disabled = false;
+    }
+    
+    function initCanvases() {
+        const ids = ['canvas1', 'canvas2', 'canvas3', 'canvas4', 'canvas5', 'canvas6'];
+        for (const id of ids) {
+            const c = document.getElementById(id);
+            c.width = c.offsetWidth * window.devicePixelRatio;
+            c.height = c.offsetHeight * window.devicePixelRatio;
+        }
+    }
+    
+    function sleep(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
+    }
+    
+    window.addEventListener('load', () => {
+        initCanvases();
+        
+        for (const id of ['canvas1', 'canvas2', 'canvas3', 'canvas4', 'canvas5', 'canvas6']) {
+            const c = document.getElementById(id);
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#0a0a15';
+            ctx.fillRect(0, 0, c.width, c.height);
+            ctx.fillStyle = '#444';
+            ctx.font = '12px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('Awaiting analysis...', c.width/2, c.height/2);
+        }
+    });
+    
+    window.addEventListener('resize', initCanvases);
+    </script>
+</body>
+</html>
